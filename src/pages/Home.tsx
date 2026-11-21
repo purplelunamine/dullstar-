@@ -58,7 +58,10 @@ export function Home() {
       artist: album?.title || artist?.name || 'Album',
       album: album?.title || 'Unknown Album',
       lyrics: song.lyrics,
-      cover: album?.coverImageUrl || 'https://picsum.photos/seed/dullstar/400'
+      cover: album?.coverImageUrl || 'https://picsum.photos/seed/dullstar/400',
+      albumId: song.albumId || album?.id,
+      description: song.description,
+      annotations: song.annotations || []
     });
     setIsOpen(true);
   };
@@ -125,12 +128,12 @@ export function Home() {
                     >
                       <span className="text-zinc-400 text-xs sm:text-sm font-medium w-4 text-center">{i + 1}</span>
                       <img src={album?.coverImageUrl || 'https://picsum.photos/seed/song/100'} className={`w-9 h-9 sm:w-10 sm:h-10 rounded-sm shadow-md object-cover flex-shrink-0 ${isSongUnavailable ? 'grayscale' : ''}`} referrerPolicy="no-referrer" />
-                      <div className="flex flex-col min-w-0 pr-1">
-                        <span className={`font-bold text-sm sm:text-base transition-colors truncate ${isSongUnavailable ? 'text-zinc-500' : 'text-white group-hover:text-spotify-green'}`}>{song.title}</span>
-                        <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-zinc-400 font-medium truncate">
-                          {album?.title && <span className={`truncate max-w-[120px] sm:max-w-none ${!album?.unavailable ? 'hover:underline cursor-pointer' : ''}`} onClick={(e) => { if (!album?.unavailable) { e.stopPropagation(); navigate(`/album/${album.id}`); } }}>{album.title}</span>}
+                      <div className="flex flex-col min-w-0 pr-1 overflow-hidden">
+                        <span title={song.title} className={`font-bold text-sm sm:text-base transition-colors truncate block max-w-full ${isSongUnavailable ? 'text-zinc-500' : 'text-white group-hover:text-spotify-green'}`}>{song.title}</span>
+                        <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-zinc-400 font-medium truncate max-w-full">
+                          {album?.title && <span title={album.title} className={`truncate max-w-[120px] sm:max-w-none ${!album?.unavailable ? 'hover:underline cursor-pointer' : ''}`} onClick={(e) => { if (!album?.unavailable) { e.stopPropagation(); navigate(`/album/${album.id}`); } }}>{album.title}</span>}
                           {album?.title && <span>•</span>}
-                          <span className="font-mono">{song.streamCount || '142,501,003'}</span>
+                          <span className="font-mono flex-shrink-0">{song.streamCount || '142,501,003'}</span>
                         </div>
                       </div>
                       <span className="text-zinc-400 text-xs sm:text-sm text-right font-mono flex-shrink-0">{song.duration || '3:30'}</span>
@@ -154,7 +157,7 @@ export function Home() {
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 min-w-0 max-w-full">
               {albums.slice(0, 4).map((album) => {
                 const isUnavailable = !!album.unavailable;
                 return (
@@ -163,15 +166,16 @@ export function Home() {
                     onClick={() => {
                       if (!isUnavailable) navigate(`/album/${album.id}`);
                     }}
-                    className={`p-3 sm:p-4 rounded-xl border border-white/5 transition-all duration-300 ${
+                    className={`p-3 sm:p-4 rounded-xl border border-white/5 transition-all duration-300 min-w-0 max-w-full overflow-hidden ${
                       isUnavailable 
                         ? 'bg-zinc-900/20 opacity-30 cursor-default grayscale' 
                         : 'bg-zinc-900/40 hover:bg-zinc-800/60 group cursor-pointer active:scale-[0.98]'
                     }`}
                   >
-                    <div className="relative mb-3 aspect-square shadow-2xl overflow-hidden rounded-lg">
+                    <div className="relative mb-3 aspect-square shadow-2xl overflow-hidden rounded-lg flex-shrink-0">
                       <img 
                         src={album.coverImageUrl} 
+                        alt={album.title}
                         className={`w-full h-full object-cover transition-transform duration-500 ${!isUnavailable ? 'group-hover:scale-105' : ''}`} 
                         referrerPolicy="no-referrer" 
                       />
@@ -181,12 +185,14 @@ export function Home() {
                         </div>
                       )}
                     </div>
-                    <h3 className={`font-bold truncate mb-0.5 text-sm sm:text-base transition-colors ${isUnavailable ? 'text-zinc-500' : 'text-white group-hover:text-spotify-green'}`}>
-                      {album.title}
-                    </h3>
-                    <span className="text-xs sm:text-sm text-zinc-400 font-medium">
-                      {album.releaseYear} • Album {isUnavailable && '• Unavailable'}
-                    </span>
+                    <div className="min-w-0 w-full overflow-hidden">
+                      <h3 title={album.title} className={`font-bold line-clamp-2 max-w-full block mb-0.5 text-sm sm:text-base leading-snug transition-colors ${isUnavailable ? 'text-zinc-500' : 'text-white group-hover:text-spotify-green'}`}>
+                        {album.title}
+                      </h3>
+                      <span className="text-xs sm:text-sm text-zinc-400 font-medium truncate max-w-full block">
+                        {album.releaseYear} • Album {isUnavailable && '• Unavailable'}
+                      </span>
+                    </div>
                   </div>
                 );
               })}

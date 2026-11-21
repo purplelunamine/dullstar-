@@ -45,7 +45,9 @@ service cloud.firestore {
              (data.get('albumId', '') is string) &&
              (data.get('lyrics', '') is string) &&
              (data.get('unavailable', false) is bool) &&
-             (data.get('trackNumber', 0) is int);
+             (data.get('trackNumber', 0) is int) &&
+             (!('description' in data) || data.description is string) &&
+             (!('annotations' in data) || data.annotations is list);
     }
 
     // --- Collections ---

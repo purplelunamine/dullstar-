@@ -4,7 +4,7 @@ import { Play, Heart, MoreHorizontal, Clock, Loader2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useLyrics } from '../contexts/LyricsContext';
 import { db } from '../lib/firebase';
-import { doc, getDoc, collection, query, where, getDocs, orderBy } from 'firebase/firestore';
+import { doc, getDoc, collection, query, where, getDocs, orderBy, onSnapshot } from 'firebase/firestore';
 
 export function AlbumDetail() {
   const { albumId } = useParams();
@@ -24,8 +24,10 @@ export function AlbumDetail() {
   }, [album]);
 
   useEffect(() => {
+    if (!albumId) return;
+    let unsubSongs: (() => void) | undefined;
+
     async function fetchData() {
-      if (!albumId) return;
       setLoading(true);
       try {
         const albumRef = doc(db, 'albums', albumId);
@@ -35,15 +37,16 @@ export function AlbumDetail() {
           const albumData = { id: albumId, ...albumDoc.data() } as any;
           setAlbum(albumData);
           
-          // Fetch songs
+          // Real-time listener for album songs
           const songsQuery = query(
             collection(db, 'songs'), 
             where('albumId', '==', albumId)
           );
-          const songsSnap = await getDocs(songsQuery);
-          const tracks = songsSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
-          tracks.sort((a: any, b: any) => (a.trackNumber || 0) - (b.trackNumber || 0));
-          setSongs(tracks);
+          unsubSongs = onSnapshot(songsQuery, (songsSnap) => {
+            const tracks = songsSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
+            tracks.sort((a: any, b: any) => (a.trackNumber || 0) - (b.trackNumber || 0));
+            setSongs(tracks);
+          });
 
           // Fetch similar albums
           if (albumData.similarAlbumIds && albumData.similarAlbumIds.length > 0) {
@@ -64,6 +67,10 @@ export function AlbumDetail() {
       }
     }
     fetchData();
+
+    return () => {
+      if (unsubSongs) unsubSongs();
+    };
   }, [albumId]);
 
   const handleSongClick = (song: any) => {
@@ -74,7 +81,10 @@ export function AlbumDetail() {
       artist: album?.title || 'Album',
       album: album?.title || 'Unknown Album',
       lyrics: song.lyrics,
-      cover: album?.coverImageUrl || ''
+      cover: album?.coverImageUrl || '',
+      albumId: song.albumId || album?.id,
+      description: song.description,
+      annotations: song.annotations || []
     });
     setIsOpen(true);
   };
@@ -163,7 +173,7 @@ export function AlbumDetail() {
         {similarAlbums.length > 0 && (
           <section className="mt-12 sm:mt-20">
             <h2 className="text-xl sm:text-2xl font-black mb-4 sm:mb-6 tracking-tight">Similarly</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-6 min-w-0 max-w-full">
               {similarAlbums.map((simAlbum) => {
                 const isSimUnavailable = !!simAlbum.unavailable;
                 return (
@@ -172,15 +182,16 @@ export function AlbumDetail() {
                     onClick={() => {
                       if (!isSimUnavailable) navigate(`/album/${simAlbum.id}`);
                     }}
-                    className={`p-3 sm:p-4 rounded-xl border border-white/5 transition-all duration-300 ${
+                    className={`p-3 sm:p-4 rounded-xl border border-white/5 transition-all duration-300 min-w-0 max-w-full overflow-hidden ${
                       isSimUnavailable 
                         ? 'bg-zinc-900/20 opacity-30 cursor-default grayscale' 
                         : 'bg-zinc-900/40 hover:bg-zinc-800/60 group cursor-pointer active:scale-[0.98]'
                     }`}
                   >
-                    <div className="relative mb-3 aspect-square shadow-2xl overflow-hidden rounded-lg">
+                    <div className="relative mb-3 aspect-square shadow-2xl overflow-hidden rounded-lg flex-shrink-0">
                       <img 
                         src={simAlbum.coverImageUrl} 
+                        alt={simAlbum.title}
                         className={`w-full h-full object-cover transition-transform duration-500 ${!isSimUnavailable ? 'group-hover:scale-105' : ''}`} 
                         referrerPolicy="no-referrer" 
                       />
@@ -190,8 +201,10 @@ export function AlbumDetail() {
                         </div>
                       )}
                     </div>
-                    <h3 className={`font-bold truncate mb-0.5 text-sm sm:text-base transition-colors ${isSimUnavailable ? 'text-zinc-500' : 'text-white group-hover:text-spotify-green'}`}>{simAlbum.title}</h3>
-                    <span className="text-xs sm:text-sm text-zinc-400 font-medium">{simAlbum.releaseYear} • Album {isSimUnavailable && '• Unavailable'}</span>
+                    <div className="min-w-0 w-full overflow-hidden">
+                      <h3 title={simAlbum.title} className={`font-bold line-clamp-2 max-w-full block mb-0.5 text-sm sm:text-base leading-snug transition-colors ${isSimUnavailable ? 'text-zinc-500' : 'text-white group-hover:text-spotify-green'}`}>{simAlbum.title}</h3>
+                      <span className="text-xs sm:text-sm text-zinc-400 font-medium truncate max-w-full block">{simAlbum.releaseYear} • Album {isSimUnavailable && '• Unavailable'}</span>
+                    </div>
                   </div>
                 );
               })}

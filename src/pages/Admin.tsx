@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Edit2, Save, X, LogIn, Loader2, Star, Flame, Search as SearchIcon, ArrowUp, ArrowDown, ShieldAlert, LogOut } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Plus, Trash2, Edit2, Save, X, LogIn, Loader2, Star, Flame, Search as SearchIcon, ArrowUp, ArrowDown, ShieldAlert, LogOut, Copy, Check, ArrowUpDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -26,6 +27,22 @@ export function Admin() {
   const [formData, setFormData] = useState<any>({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [songSearchQuery, setSongSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<'default' | 'id' | 'name' | 'album'>('default');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+
+  const handleCopyId = (id: string, e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    navigator.clipboard.writeText(id);
+    setCopiedId(id);
+    setTimeout(() => {
+      setCopiedId((curr) => (curr === id ? null : curr));
+    }, 2000);
+  };
 
   // Filler Tracks State
   const [showFiller, setShowFiller] = useState(false);
@@ -33,6 +50,17 @@ export function Admin() {
   const [fillerStart, setFillerStart] = useState<number | ''>('');
   const [fillerEnd, setFillerEnd] = useState<number | ''>('');
   const [isAddingFiller, setIsAddingFiller] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isEditing) {
+        setIsEditing(false);
+        setEditingId(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isEditing]);
 
   useEffect(() => {
     document.title = "dullStar Collection - Admin";
@@ -328,7 +356,54 @@ export function Admin() {
     }
   };
 
-  const items = activeTab === 'albums' ? albums : songs;
+  const filteredAlbums = albums.filter((album) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase().trim();
+    return (
+      album.title?.toLowerCase().includes(q) ||
+      album.releaseYear?.toLowerCase().includes(q) ||
+      album.id?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredSongs = songs.filter((song) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase().trim();
+    const album = albums.find(a => a.id === song.albumId);
+    return (
+      song.title?.toLowerCase().includes(q) ||
+      album?.title?.toLowerCase().includes(q) ||
+      song.albumId?.toLowerCase().includes(q) ||
+      song.trackNumber?.toString() === q
+    );
+  });
+
+  const rawItems = activeTab === 'albums' ? filteredAlbums : filteredSongs;
+
+  const items = [...rawItems].sort((a, b) => {
+    if (sortBy === 'default') return 0;
+    let comparison = 0;
+    if (sortBy === 'id') {
+      const idA = (a.id || '').toString().toLowerCase();
+      const idB = (b.id || '').toString().toLowerCase();
+      comparison = idA.localeCompare(idB, undefined, { numeric: true, sensitivity: 'base' });
+    } else if (sortBy === 'name') {
+      const nameA = (a.title || '').toString().toLowerCase();
+      const nameB = (b.title || '').toString().toLowerCase();
+      comparison = nameA.localeCompare(nameB, undefined, { numeric: true, sensitivity: 'base' });
+    } else if (sortBy === 'album' && activeTab === 'songs') {
+      const albumA = albums.find(alb => alb.id === a.albumId)?.title || '';
+      const albumB = albums.find(alb => alb.id === b.albumId)?.title || '';
+      comparison = albumA.localeCompare(albumB, undefined, { numeric: true, sensitivity: 'base' });
+      // secondary sort by trackNumber or title if albums are equal
+      if (comparison === 0) {
+        const trackA = Number(a.trackNumber) || 0;
+        const trackB = Number(b.trackNumber) || 0;
+        comparison = trackA - trackB || (a.title || '').localeCompare(b.title || '');
+      }
+    }
+    return sortOrder === 'desc' ? -comparison : comparison;
+  });
 
   if (authLoading) return <div className="flex justify-center p-20"><Loader2 className="animate-spin text-spotify-green" size={32} /></div>;
 
@@ -422,7 +497,11 @@ export function Admin() {
         ].map((tab: any) => (
           <button 
             key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => {
+              setActiveTab(tab.id);
+              setSearchQuery('');
+              setSortBy('default');
+            }}
             className={`px-4 sm:px-6 py-2 rounded-full font-bold text-xs sm:text-sm transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer ${activeTab === tab.id ? 'bg-white text-black shadow-lg shadow-white/10' : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'}`}
           >
             {tab.icon && <tab.icon size={15} className={activeTab === tab.id ? 'text-amber-500 fill-amber-500' : 'text-zinc-400'} />}
@@ -432,7 +511,7 @@ export function Admin() {
       </div>
 
       <div className="bg-zinc-900/60 rounded-2xl p-4 sm:p-6 min-h-[400px]">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
            <h2 className="text-lg sm:text-xl font-bold capitalize flex items-center gap-2">
              {activeTab === 'popular' ? (
                <>
@@ -487,6 +566,102 @@ export function Admin() {
                Add New
              </button>
            </div>
+        </div>
+
+        {/* Editor Search Bar & Sorting Controls */}
+        <div className="mb-6 flex flex-col md:flex-row items-stretch md:items-center gap-3">
+          <div className="relative flex-1">
+            <SearchIcon size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
+            <input 
+              type="text" 
+              placeholder={
+                activeTab === 'albums' 
+                  ? "Search albums by title, release year, or ID..." 
+                  : activeTab === 'songs' 
+                  ? "Search songs by title, album name, track #, or ID..." 
+                  : "Search featured popular songs..."
+              }
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-zinc-950/80 border border-zinc-750 rounded-xl pl-9 pr-9 py-2.5 text-xs sm:text-sm text-white placeholder-zinc-500 outline-none focus:border-spotify-green transition-all"
+            />
+            {searchQuery && (
+              <button 
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white p-1 rounded-full hover:bg-zinc-800 transition-colors cursor-pointer"
+                title="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          {/* Sort Controls (available for albums and songs tabs) */}
+          {activeTab !== 'popular' && (
+            <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap">
+              <div className="flex items-center gap-1.5 bg-zinc-950/80 border border-zinc-750 rounded-xl px-2.5 py-1.5">
+                <span className="text-[11px] font-semibold text-zinc-400 flex items-center gap-1">
+                  <ArrowUpDown size={13} className="text-zinc-400" />
+                  Sort:
+                </span>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as any)}
+                  className="bg-transparent text-white text-xs font-medium outline-none cursor-pointer pr-1"
+                >
+                  <option value="default" className="bg-zinc-900 text-zinc-300">Default</option>
+                  <option value="name" className="bg-zinc-900 text-zinc-300">Name (Title)</option>
+                  <option value="id" className="bg-zinc-900 text-zinc-300">ID</option>
+                  {activeTab === 'songs' && (
+                    <option value="album" className="bg-zinc-900 text-zinc-300">Album</option>
+                  )}
+                </select>
+
+                {sortBy !== 'default' && (
+                  <button
+                    type="button"
+                    onClick={() => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc')}
+                    className="ml-1 p-1 rounded-md hover:bg-zinc-800 text-zinc-300 hover:text-white transition-colors cursor-pointer flex items-center gap-0.5"
+                    title={`Sort direction: ${sortOrder === 'asc' ? 'Ascending (click for Descending)' : 'Descending (click for Ascending)'}`}
+                  >
+                    {sortOrder === 'asc' ? <ArrowUp size={13} className="text-spotify-green" /> : <ArrowDown size={13} className="text-spotify-green" />}
+                    <span className="text-[10px] uppercase font-bold text-spotify-green">
+                      {sortOrder === 'asc' ? 'A-Z' : 'Z-A'}
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {sortBy !== 'default' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSortBy('default');
+                    setSortOrder('asc');
+                  }}
+                  className="text-xs text-zinc-400 hover:text-white hover:underline cursor-pointer px-1 py-1"
+                  title="Reset sort to default"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          )}
+
+          {searchQuery && (
+            <div className="flex items-center justify-between sm:justify-start gap-2 text-xs text-zinc-400 px-1">
+              <span>
+                {items.length} matching {activeTab === 'albums' ? 'album' : 'song'}{items.length === 1 ? '' : 's'}
+              </span>
+              <button 
+                onClick={() => setSearchQuery('')}
+                className="text-spotify-green hover:underline cursor-pointer font-bold"
+              >
+                Clear
+              </button>
+            </div>
+          )}
         </div>
 
         <AnimatePresence>
@@ -627,184 +802,270 @@ export function Admin() {
           )}
         </AnimatePresence>
 
-        <AnimatePresence>
-          {isEditing && (
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 20 }}
-              className="bg-zinc-800 rounded-xl p-6 border border-zinc-700 shadow-2xl mb-8"
-            >
-              <div className="flex justify-between items-center mb-6">
-                <h3 className="font-bold">{editingId ? 'Edit' : 'Add New'} {activeTab === 'albums' ? 'Album' : 'Song'}</h3>
-                <button onClick={() => setIsEditing(false)} className="text-zinc-400 hover:text-white"><X /></button>
-              </div>
-              
-              <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex flex-col gap-2">
-                  <label className="text-xs font-bold uppercase text-zinc-500 tracking-widest">Title</label>
-                  <input 
-                    required
-                    type="text" 
-                    value={formData.title || ''}
-                    onChange={e => setFormData({...formData, title: e.target.value})}
-                    className="bg-zinc-900 border border-zinc-700 rounded-md p-2 outline-none focus:border-spotify-green" 
-                    placeholder="Title" 
-                  />
-                </div>
-                
-                {activeTab === 'albums' ? (
-                  <>
-                    <div className="flex flex-col gap-2">
-                      <label className="text-xs font-bold uppercase text-zinc-500 tracking-widest">Cover URL</label>
-                      <input 
-                        required
-                        type="text" 
-                        value={formData.coverImageUrl || ''}
-                        onChange={e => setFormData({...formData, coverImageUrl: e.target.value})}
-                        className="bg-zinc-900 border border-zinc-700 rounded-md p-2 outline-none focus:border-spotify-green" 
-                        placeholder="https://..." 
-                      />
+        {typeof document !== 'undefined' && createPortal(
+          <AnimatePresence>
+            {isEditing && (
+              <div 
+                className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm overflow-y-auto"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) {
+                    setIsEditing(false);
+                    setEditingId(null);
+                  }
+                }}
+              >
+                <motion.div 
+                  initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                  transition={{ duration: 0.2 }}
+                  className="bg-zinc-900 border border-zinc-700/80 rounded-2xl p-5 sm:p-7 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col my-auto"
+                >
+                  <div className="flex justify-between items-center pb-4 mb-4 border-b border-white/10 flex-shrink-0">
+                    <div>
+                      <h3 className="font-bold text-lg text-white">
+                        {editingId ? 'Edit' : 'Add New'} {activeTab === 'albums' ? 'Album' : 'Song'}
+                      </h3>
+                      {editingId && (
+                        <p className="text-xs text-zinc-400 truncate max-w-xs sm:max-w-md mt-0.5">
+                          {formData.title || editingId}
+                        </p>
+                      )}
                     </div>
-                    <div className="flex flex-col gap-2">
-                      <label className="text-xs font-bold uppercase text-zinc-500 tracking-widest">Release Date/Year</label>
-                      <input 
-                        type="text" 
-                        value={formData.releaseYear || ''}
-                        onChange={e => setFormData({...formData, releaseYear: e.target.value})}
-                        className="bg-zinc-900 border border-zinc-700 rounded-md p-2 outline-none focus:border-spotify-green" 
-                        placeholder="20/04/2026" 
-                      />
-                    </div>
-                    <div className="flex flex-col gap-2 col-span-2">
-                      <label className="text-xs font-bold uppercase text-zinc-500 tracking-widest">Similar Album IDs (comma separated)</label>
-                      <input 
-                        type="text" 
-                        value={Array.isArray(formData.similarAlbumIds) ? formData.similarAlbumIds.join(', ') : (formData.similarAlbumIds || '')}
-                        onChange={e => setFormData({...formData, similarAlbumIds: e.target.value.split(',').map((s: string) => s.trim()).filter((s: string) => s)})}
-                        className="bg-zinc-900 border border-zinc-700 rounded-md p-2 outline-none focus:border-spotify-green" 
-                        placeholder="album_id_1, album_id_2" 
-                      />
-                    </div>
-                    <div className="flex items-center gap-2 py-2 col-span-2">
-                      <input 
-                        type="checkbox" 
-                        id="albumUnavailable"
-                        checked={formData.unavailable || false}
-                        onChange={e => setFormData({...formData, unavailable: e.target.checked})}
-                        className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-spotify-green focus:ring-spotify-green cursor-pointer"
-                      />
-                      <label htmlFor="albumUnavailable" className="text-sm font-bold text-zinc-400 cursor-pointer flex items-center gap-2">
-                        <span>Mark Album as Unavailable</span>
-                        <span className="text-xs font-normal text-zinc-500">(Turns gray and unclickable across the app)</span>
-                      </label>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex flex-col gap-2">
-                      <label className="text-xs font-bold uppercase text-zinc-500 tracking-widest">Album</label>
-                      <select 
-                        required
-                        value={formData.albumId || ''}
-                        onChange={e => setFormData({...formData, albumId: e.target.value})}
-                        className="bg-zinc-900 border border-zinc-700 rounded-md p-2 outline-none focus:border-spotify-green"
-                      >
-                        <option value="">Select Album</option>
-                        {albums.map(album => (
-                          <option key={album.id} value={album.id}>{album.title}</option>
-                        ))}
-                        {albums.length === 0 && <option disabled>No albums found</option>}
-                      </select>
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <label className="text-xs font-bold uppercase text-zinc-500 tracking-widest">Track #</label>
-                      <input 
-                        type="number" 
-                        value={formData.trackNumber || ''}
-                        onChange={e => setFormData({...formData, trackNumber: parseInt(e.target.value) || 0})}
-                        className="bg-zinc-900 border border-zinc-700 rounded-md p-2 outline-none focus:border-spotify-green" 
-                        placeholder="1" 
-                      />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <label className="text-xs font-bold uppercase text-zinc-500 tracking-widest">Duration</label>
-                      <input 
-                        type="text" 
-                        value={formData.duration || ''}
-                        onChange={e => setFormData({...formData, duration: e.target.value})}
-                        className="bg-zinc-900 border border-zinc-700 rounded-md p-2 outline-none focus:border-spotify-green" 
-                        placeholder="3:30" 
-                      />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <label className="text-xs font-bold uppercase text-zinc-500 tracking-widest">Stream Count</label>
-                      <input 
-                        type="text" 
-                        value={formData.streamCount || ''}
-                        onChange={e => setFormData({...formData, streamCount: e.target.value})}
-                        className="bg-zinc-900 border border-zinc-700 rounded-md p-2 outline-none focus:border-spotify-green" 
-                        placeholder="142,501,003" 
-                      />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <label className="text-xs font-bold uppercase text-zinc-500 tracking-widest">Popular Rank / Order</label>
-                      <input 
-                        type="number" 
-                        value={formData.popularOrder ?? ''}
-                        onChange={e => setFormData({...formData, popularOrder: e.target.value ? parseInt(e.target.value) : null})}
-                        className="bg-zinc-900 border border-zinc-700 rounded-md p-2 outline-none focus:border-spotify-green" 
-                        placeholder="1, 2, 3..." 
-                      />
-                    </div>
-                    <div className="flex items-center gap-6 py-2 col-span-2">
-                      <div className="flex items-center gap-2">
+                    <button 
+                      type="button"
+                      onClick={() => {
+                        setIsEditing(false);
+                        setEditingId(null);
+                      }} 
+                      className="text-zinc-400 hover:text-white p-1.5 rounded-full hover:bg-zinc-800 transition-colors cursor-pointer"
+                      title="Close (Esc)"
+                    >
+                      <X size={20} />
+                    </button>
+                  </div>
+                  
+                  <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto pr-1 sm:pr-2 space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="flex flex-col gap-1.5 col-span-full">
+                        <label className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Title</label>
                         <input 
-                          type="checkbox" 
-                          id="isPopular"
-                          checked={formData.isPopular || false}
-                          onChange={e => setFormData({...formData, isPopular: e.target.checked})}
-                          className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-spotify-green focus:ring-spotify-green cursor-pointer"
+                          required
+                          type="text" 
+                          value={formData.title || ''}
+                          onChange={e => setFormData({...formData, title: e.target.value})}
+                          className="bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm text-white outline-none focus:border-spotify-green transition-colors" 
+                          placeholder="Title" 
                         />
-                        <label htmlFor="isPopular" className="text-sm font-bold text-amber-400 flex items-center gap-1 cursor-pointer">
-                          <Flame size={16} fill="currentColor" />
-                          Mark as Popular Song (Home Page)
-                        </label>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <input 
-                          type="checkbox" 
-                          id="unavailable"
-                          checked={formData.unavailable || false}
-                          onChange={e => setFormData({...formData, unavailable: e.target.checked})}
-                          className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-spotify-green focus:ring-spotify-green cursor-pointer"
-                        />
-                        <label htmlFor="unavailable" className="text-sm font-bold text-zinc-400 cursor-pointer">Mark as Unavailable</label>
-                      </div>
+                      
+                      {activeTab === 'albums' ? (
+                        <>
+                          {editingId && (
+                            <div className="col-span-full bg-zinc-950/80 border border-zinc-800 rounded-xl p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Album ID</label>
+                                  <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700/60">
+                                    Read-only
+                                  </span>
+                                </div>
+                                <p className="font-mono text-xs sm:text-sm text-spotify-green font-semibold mt-1 break-all select-all">
+                                  {editingId}
+                                </p>
+                                <p className="text-[11px] text-zinc-500 mt-0.5">
+                                  Unique database identifier linking songs and similar albums.
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={(e) => handleCopyId(editingId, e)}
+                                className="self-start sm:self-center flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold rounded-lg border border-zinc-700 transition-colors flex-shrink-0 cursor-pointer"
+                                title="Copy Album ID"
+                              >
+                                {copiedId === editingId ? (
+                                  <>
+                                    <Check size={13} className="text-spotify-green" />
+                                    <span className="text-spotify-green font-bold">Copied!</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy size={13} />
+                                    <span>Copy ID</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          )}
+                          <div className="flex flex-col gap-1.5 col-span-full">
+                            <label className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Cover Image URL</label>
+                            <input 
+                              required
+                              type="text" 
+                              value={formData.coverImageUrl || ''}
+                              onChange={e => setFormData({...formData, coverImageUrl: e.target.value})}
+                              className="bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm text-white outline-none focus:border-spotify-green transition-colors" 
+                              placeholder="https://..." 
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            <label className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Release Date/Year</label>
+                            <input 
+                              type="text" 
+                              value={formData.releaseYear || ''}
+                              onChange={e => setFormData({...formData, releaseYear: e.target.value})}
+                              className="bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm text-white outline-none focus:border-spotify-green transition-colors" 
+                              placeholder="20/04/2026" 
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1.5 col-span-full">
+                            <label className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Similar Album IDs (comma separated)</label>
+                            <input 
+                              type="text" 
+                              value={Array.isArray(formData.similarAlbumIds) ? formData.similarAlbumIds.join(', ') : (formData.similarAlbumIds || '')}
+                              onChange={e => setFormData({...formData, similarAlbumIds: e.target.value.split(',').map((s: string) => s.trim()).filter((s: string) => s)})}
+                              className="bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm text-white outline-none focus:border-spotify-green transition-colors" 
+                              placeholder="album_id_1, album_id_2" 
+                            />
+                          </div>
+                          <div className="flex items-center gap-2 py-2 col-span-full bg-zinc-950/50 p-3 rounded-lg border border-white/5">
+                            <input 
+                              type="checkbox" 
+                              id="albumUnavailable"
+                              checked={formData.unavailable || false}
+                              onChange={e => setFormData({...formData, unavailable: e.target.checked})}
+                              className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-spotify-green focus:ring-spotify-green cursor-pointer"
+                            />
+                            <label htmlFor="albumUnavailable" className="text-sm font-bold text-zinc-300 cursor-pointer flex items-center gap-2">
+                              <span>Mark Album as Unavailable</span>
+                              <span className="text-xs font-normal text-zinc-500">(Turns gray and unclickable across the app)</span>
+                            </label>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex flex-col gap-1.5">
+                            <label className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Album</label>
+                            <select 
+                              required
+                              value={formData.albumId || ''}
+                              onChange={e => setFormData({...formData, albumId: e.target.value})}
+                              className="bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm text-white outline-none focus:border-spotify-green transition-colors cursor-pointer"
+                            >
+                              <option value="">Select Album</option>
+                              {albums.map(album => (
+                                <option key={album.id} value={album.id}>{album.title}</option>
+                              ))}
+                              {albums.length === 0 && <option disabled>No albums found</option>}
+                            </select>
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            <label className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Track #</label>
+                            <input 
+                              type="number" 
+                              value={formData.trackNumber ?? ''}
+                              onChange={e => setFormData({...formData, trackNumber: parseInt(e.target.value) || 0})}
+                              className="bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm text-white outline-none focus:border-spotify-green transition-colors" 
+                              placeholder="1" 
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            <label className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Duration</label>
+                            <input 
+                              type="text" 
+                              value={formData.duration || ''}
+                              onChange={e => setFormData({...formData, duration: e.target.value})}
+                              className="bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm text-white outline-none focus:border-spotify-green transition-colors" 
+                              placeholder="3:30" 
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1.5">
+                            <label className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Stream Count</label>
+                            <input 
+                              type="text" 
+                              value={formData.streamCount || ''}
+                              onChange={e => setFormData({...formData, streamCount: e.target.value})}
+                              className="bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm text-white outline-none focus:border-spotify-green transition-colors" 
+                              placeholder="142,501,003" 
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1.5 col-span-full">
+                            <label className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Popular Rank / Order</label>
+                            <input 
+                              type="number" 
+                              value={formData.popularOrder ?? ''}
+                              onChange={e => setFormData({...formData, popularOrder: e.target.value ? parseInt(e.target.value) : null})}
+                              className="bg-zinc-950 border border-zinc-700 rounded-lg p-2.5 text-sm text-white outline-none focus:border-spotify-green transition-colors" 
+                              placeholder="1, 2, 3..." 
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-6 py-2 col-span-full bg-zinc-950/50 p-3 rounded-lg border border-white/5">
+                            <div className="flex items-center gap-2">
+                              <input 
+                                type="checkbox" 
+                                id="isPopular"
+                                checked={formData.isPopular || false}
+                                onChange={e => setFormData({...formData, isPopular: e.target.checked})}
+                                className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-spotify-green focus:ring-spotify-green cursor-pointer"
+                              />
+                              <label htmlFor="isPopular" className="text-sm font-bold text-amber-400 flex items-center gap-1 cursor-pointer">
+                                <Flame size={16} fill="currentColor" />
+                                Mark as Popular Song
+                              </label>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <input 
+                                type="checkbox" 
+                                id="unavailable"
+                                checked={formData.unavailable || false}
+                                onChange={e => setFormData({...formData, unavailable: e.target.checked})}
+                                className="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-spotify-green focus:ring-spotify-green cursor-pointer"
+                              />
+                              <label htmlFor="unavailable" className="text-sm font-bold text-zinc-300 cursor-pointer">
+                                Mark as Unavailable
+                              </label>
+                            </div>
+                          </div>
+                          <div className="flex flex-col gap-1.5 col-span-full">
+                            <label className="text-xs font-bold uppercase text-zinc-400 tracking-wider">Lyrics</label>
+                            <textarea 
+                              value={formData.lyrics || ''}
+                              onChange={e => setFormData({...formData, lyrics: e.target.value})}
+                              className="bg-zinc-950 border border-zinc-700 rounded-lg p-3 text-sm text-white outline-none focus:border-spotify-green h-44 resize-y font-sans leading-relaxed" 
+                              placeholder="Enter lyrics here (optional for unavailable songs)..." 
+                            />
+                          </div>
+                        </>
+                      )}
                     </div>
-                    <div className="flex flex-col gap-2 col-span-2">
-                      <label className="text-xs font-bold uppercase text-zinc-500 tracking-widest">Lyrics</label>
-                      <textarea 
-                        value={formData.lyrics || ''}
-                        onChange={e => setFormData({...formData, lyrics: e.target.value})}
-                        className="bg-zinc-900 border border-zinc-700 rounded-md p-2 outline-none focus:border-spotify-green h-48 resize-none" 
-                        placeholder="Enter lyrics here (optional for unavailable songs)..." 
-                      />
-                    </div>
-                  </>
-                )}
 
-                <div className="col-span-full flex justify-end gap-3 mt-4">
-                  <button type="button" onClick={() => setIsEditing(false)} className="px-6 py-2 font-bold text-sm">Cancel</button>
-                  <button type="submit" className="bg-white text-black px-6 py-2 rounded-full font-bold text-sm flex items-center gap-2">
-                    {loading && <Loader2 className="animate-spin w-4 h-4" />}
-                    Save {editingId ? 'Changes' : 'Entry'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          )}
-        </AnimatePresence>
+                    <div className="sticky bottom-0 bg-zinc-900 pt-4 mt-6 border-t border-white/10 flex justify-end gap-3 flex-shrink-0">
+                      <button 
+                        type="button" 
+                        onClick={() => {
+                          setIsEditing(false);
+                          setEditingId(null);
+                        }} 
+                        className="px-5 py-2 font-bold text-sm text-zinc-400 hover:text-white rounded-full hover:bg-zinc-800 transition-colors cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button 
+                        type="submit" 
+                        disabled={loading}
+                        className="bg-spotify-green text-black px-6 py-2 rounded-full font-bold text-sm flex items-center gap-2 hover:scale-105 active:scale-95 transition-all shadow-lg disabled:opacity-50 cursor-pointer"
+                      >
+                        {loading && <Loader2 className="animate-spin w-4 h-4" />}
+                        Save {editingId ? 'Changes' : 'Entry'}
+                      </button>
+                    </div>
+                  </form>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
 
         {loading && !isEditing ? (
           <div className="flex justify-center py-20"><Loader2 className="animate-spin w-12 h-12" /></div>
@@ -826,6 +1087,15 @@ export function Admin() {
                 <div className="flex flex-col gap-2">
                   {songs
                     .filter((s: any) => s.isPopular)
+                    .filter((s: any) => {
+                      if (!searchQuery.trim()) return true;
+                      const q = searchQuery.toLowerCase().trim();
+                      const album = albums.find(a => a.id === s.albumId);
+                      return (
+                        s.title?.toLowerCase().includes(q) ||
+                        (album?.title && album.title.toLowerCase().includes(q))
+                      );
+                    })
                     .sort((a: any, b: any) => (a.popularOrder ?? 999) - (b.popularOrder ?? 999))
                     .map((song, index, arr) => {
                       const album = albums.find(a => a.id === song.albumId);
@@ -953,18 +1223,30 @@ export function Admin() {
           <div className="flex flex-col gap-2 mt-4">
             {items.map((item) => {
               const isPopularSong = activeTab === 'songs' && item.isPopular;
+              const songAlbum = activeTab === 'songs' ? albums.find(a => a.id === item.albumId) : null;
+              const isItemUnavailable = item.unavailable || (activeTab === 'songs' && songAlbum?.unavailable);
+              const coverImg = item.coverImageUrl || item.cover || songAlbum?.coverImageUrl;
               return (
-                <div key={item.id} className={`flex items-center justify-between p-3 sm:p-4 rounded-lg transition-colors group gap-2 ${item.unavailable ? 'bg-zinc-900/60 border border-zinc-800' : 'bg-zinc-800/40 hover:bg-zinc-800/80'}`}>
+                <div key={item.id} className={`flex items-center justify-between p-3 sm:p-4 rounded-lg transition-colors group gap-2 ${isItemUnavailable ? 'bg-zinc-900/60 border border-zinc-800' : 'bg-zinc-800/40 hover:bg-zinc-800/80'}`}>
                   <div className="flex items-center gap-3 sm:gap-4 min-w-0 pr-2">
-                    {(item.coverImageUrl || item.cover) && (
-                      <img src={item.coverImageUrl || item.cover} className={`w-10 h-10 sm:w-12 sm:h-12 rounded shadow-md object-cover flex-shrink-0 ${item.unavailable ? 'opacity-40 grayscale' : ''}`} referrerPolicy="no-referrer" />
+                    {coverImg && (
+                      <img 
+                        src={coverImg} 
+                        className={`w-10 h-10 sm:w-12 sm:h-12 rounded shadow-md object-cover flex-shrink-0 ${isItemUnavailable ? 'opacity-40 grayscale' : ''}`} 
+                        referrerPolicy="no-referrer" 
+                      />
                     )}
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 sm:gap-2">
-                        <h4 className={`font-bold text-sm sm:text-base truncate ${item.unavailable ? 'text-zinc-500' : ''}`}>{item.title}</h4>
+                      <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                        <h4 className={`font-bold text-sm sm:text-base truncate ${isItemUnavailable ? 'text-zinc-500' : ''}`}>{item.title}</h4>
                         {item.unavailable && (
                           <span className="bg-zinc-800 text-zinc-400 text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-zinc-700 flex-shrink-0">
                             Unavailable
+                          </span>
+                        )}
+                        {activeTab === 'songs' && songAlbum?.unavailable && !item.unavailable && (
+                          <span className="bg-zinc-800/80 text-zinc-500 text-[9px] sm:text-[10px] font-medium px-1.5 py-0.5 rounded-full border border-zinc-800 flex-shrink-0">
+                            Album Unavailable
                           </span>
                         )}
                         {isPopularSong && (
@@ -974,7 +1256,32 @@ export function Admin() {
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-zinc-400 truncate">{item.releaseYear || item.albumId}</p>
+                      {activeTab === 'albums' ? (
+                        <div className="flex items-center gap-2 flex-wrap text-xs text-zinc-400 mt-1">
+                          <span>{item.releaseYear ? `Release: ${item.releaseYear}` : 'Album'}</span>
+                          <span className="text-zinc-600">•</span>
+                          <span className="inline-flex items-center gap-1.5 bg-zinc-900/90 border border-zinc-800 rounded px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                            <span className="text-zinc-500 font-sans text-[10px] uppercase font-bold tracking-wider">ID:</span>
+                            <span className="select-all">{item.id}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => handleCopyId(item.id, e)}
+                              className="text-zinc-400 hover:text-white p-0.5 rounded hover:bg-zinc-800 transition-colors cursor-pointer ml-0.5"
+                              title="Copy ID"
+                            >
+                              {copiedId === item.id ? (
+                                <Check size={11} className="text-spotify-green" />
+                              ) : (
+                                <Copy size={11} />
+                              )}
+                            </button>
+                          </span>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-zinc-400 truncate mt-0.5">
+                          {`Track ${item.trackNumber || '-'} • ${songAlbum?.title || item.albumId || 'Single'} • ${item.duration || '3:30'}`}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
@@ -998,7 +1305,21 @@ export function Admin() {
               );
             })}
             {items.length === 0 && (
-              <div className="text-center py-20 text-zinc-500 italic">No entries found.</div>
+              <div className="text-center py-20 text-zinc-400">
+                {searchQuery ? (
+                  <div className="flex flex-col items-center gap-2">
+                    <p className="text-sm font-semibold text-white">No {activeTab} match "{searchQuery}"</p>
+                    <button 
+                      onClick={() => setSearchQuery('')}
+                      className="text-xs text-spotify-green hover:underline cursor-pointer"
+                    >
+                      Clear search
+                    </button>
+                  </div>
+                ) : (
+                  <div className="italic text-zinc-500">No entries found.</div>
+                )}
+              </div>
             )}
           </div>
         )}

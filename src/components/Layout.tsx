@@ -67,7 +67,7 @@ export function Layout() {
         </header>
 
         {/* Scrollable Content Area */}
-        <div id="scroll-content" className="flex-1 overflow-y-auto scroll-smooth bg-black/20 backdrop-blur-md pb-24 md:pb-0">
+        <div id="scroll-content" className="flex-1 overflow-y-auto overflow-x-hidden min-w-0 scroll-smooth bg-black/20 backdrop-blur-md pb-24 md:pb-0">
           <Outlet />
         </div>
 

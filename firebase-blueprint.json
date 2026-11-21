@@ -39,7 +39,23 @@
         "lyrics": { "type": "string" },
         "trackNumber": { "type": "number" },
         "streamCount": { "type": "string" },
-        "unavailable": { "type": "boolean" }
+        "unavailable": { "type": "boolean" },
+        "description": { "type": "string" },
+        "annotations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "startLine": { "type": "number" },
+              "endLine": { "type": "number" },
+              "text": { "type": "string" },
+              "note": { "type": "string" },
+              "updatedAt": { "type": "string" }
+            },
+            "required": ["id", "startLine", "endLine", "text", "note"]
+          }
+        }
       },
       "required": ["title", "albumId"]
     },

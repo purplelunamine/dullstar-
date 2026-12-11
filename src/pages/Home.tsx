@@ -58,7 +58,7 @@ export function Home() {
       artist: album?.title || artist?.name || 'Album',
       album: album?.title || 'Unknown Album',
       lyrics: song.lyrics,
-      cover: album?.coverImageUrl || 'https://picsum.photos/seed/dullstar/400',
+      cover: album?.coverImageUrl || 'https://iili.io/oILTJVe.md.png',
       albumId: song.albumId || album?.id,
       description: song.description,
       annotations: song.annotations || []
@@ -68,7 +68,7 @@ export function Home() {
 
   if (loading) return <div className="flex justify-center p-20"><Loader2 className="animate-spin" /></div>;
 
-  const artistImage = artist?.profilePictureUrl || "https://i.ibb.co/67ts7TTD/dullstar.png";
+  const artistImage = artist?.profilePictureUrl || "https://iili.io/oILTJVe.md.png";
 
   return (
     <div className="flex flex-col min-h-full">

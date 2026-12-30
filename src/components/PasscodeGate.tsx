@@ -82,7 +82,7 @@ async function sha256Hex(value: string): Promise<string> {
 
 function readUnlocked(): boolean {
   try {
-    return window.sessionStorage.getItem(UNLOCK_STORAGE_KEY) === 'true';
+    return window.localStorage.getItem(UNLOCK_STORAGE_KEY) === PASSCODE_SHA256;
   } catch {
     return false;
   }
@@ -90,8 +90,8 @@ function readUnlocked(): boolean {
 
 function saveUnlocked() {
   try {
-    window.sessionStorage.setItem(UNLOCK_STORAGE_KEY, 'true');
-    window.sessionStorage.removeItem(COOLDOWN_STORAGE_KEY);
+    window.localStorage.setItem(UNLOCK_STORAGE_KEY, PASSCODE_SHA256);
+    window.localStorage.removeItem(COOLDOWN_STORAGE_KEY);
   } catch {
     // Ignore storage quota / privacy mode errors
   }
@@ -99,7 +99,7 @@ function saveUnlocked() {
 
 function readCooldownRemaining(): number {
   try {
-    const raw = window.sessionStorage.getItem(COOLDOWN_STORAGE_KEY);
+    const raw = window.localStorage.getItem(COOLDOWN_STORAGE_KEY);
     if (!raw) return 0;
     const until = Number(raw);
     if (!Number.isFinite(until)) return 0;
@@ -111,7 +111,7 @@ function readCooldownRemaining(): number {
 
 function saveCooldownUntil(untilMs: number) {
   try {
-    window.sessionStorage.setItem(COOLDOWN_STORAGE_KEY, String(untilMs));
+    window.localStorage.setItem(COOLDOWN_STORAGE_KEY, String(untilMs));
   } catch {
     // Ignore storage errors
   }
@@ -119,7 +119,7 @@ function saveCooldownUntil(untilMs: number) {
 
 function clearCooldown() {
   try {
-    window.sessionStorage.removeItem(COOLDOWN_STORAGE_KEY);
+    window.localStorage.removeItem(COOLDOWN_STORAGE_KEY);
   } catch {
     // Ignore storage errors
   }

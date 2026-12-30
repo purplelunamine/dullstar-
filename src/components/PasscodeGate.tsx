@@ -7,7 +7,7 @@ import { motion, AnimatePresence } from 'motion/react';
  * To change the PIN, replace PASSCODE_SHA256 with the SHA-256 hex digest of your new PIN.
  * Current default placeholder PIN: "1234"
  */
-const PASSCODE_SHA256 = '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4';
+const PASSCODE_SHA256 = '052364afe8430c3830dc39169e090ac555dd583b35f7c4ce1a7d0a9907971a62';
 const UNLOCK_STORAGE_KEY = 'site_passcode_unlocked';
 const COOLDOWN_STORAGE_KEY = 'site_passcode_cooldown_until';
 const FAILURE_DELAY_MS = 3000;

@@ -1,19 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Play, Heart, MoreHorizontal, Clock, Loader2 } from 'lucide-react';
+import { Play, Heart, MoreHorizontal, Clock, Loader2, Link2, Check } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useLyrics } from '../contexts/LyricsContext';
 import { db } from '../lib/firebase';
 import { doc, getDoc, collection, query, where, getDocs, orderBy, onSnapshot } from 'firebase/firestore';
+import { copyTextToClipboard, getSongShareUrl } from '../utils/share';
 
 export function AlbumDetail() {
   const { albumId } = useParams();
   const navigate = useNavigate();
-  const { setCurrentSong, setIsOpen } = useLyrics();
   const [loading, setLoading] = useState(true);
   const [album, setAlbum] = useState<any>(null);
   const [songs, setSongs] = useState<any[]>([]);
   const [similarAlbums, setSimilarAlbums] = useState<any[]>([]);
+  const [copiedSongId, setCopiedSongId] = useState<string | null>(null);
 
   useEffect(() => {
     if (album?.title) {
@@ -75,18 +75,33 @@ export function AlbumDetail() {
 
   const handleSongClick = (song: any) => {
     if (song.unavailable || album?.unavailable) return;
-    setCurrentSong({
-      id: song.id,
-      title: song.title,
-      artist: album?.title || 'Album',
-      album: album?.title || 'Unknown Album',
-      lyrics: song.lyrics,
-      cover: album?.coverImageUrl || '',
-      albumId: song.albumId || album?.id,
-      description: song.description,
-      annotations: song.annotations || []
+    navigate(`/song/${song.id}`, {
+      state: {
+        fromApp: true,
+        preloadedSong: {
+          id: song.id,
+          title: song.title,
+          artist: album?.title || 'Album',
+          album: album?.title || 'Unknown Album',
+          lyrics: song.lyrics,
+          cover: album?.coverImageUrl || '',
+          albumId: song.albumId || album?.id,
+          description: song.description,
+          annotations: song.annotations || []
+        }
+      }
     });
-    setIsOpen(true);
+  };
+
+  const handleCopySongLink = async (e: React.MouseEvent, songId: string) => {
+    e.stopPropagation();
+    const copied = await copyTextToClipboard(getSongShareUrl(songId));
+    if (copied) {
+      setCopiedSongId(songId);
+      window.setTimeout(() => {
+        setCopiedSongId(prev => (prev === songId ? null : prev));
+      }, 2000);
+    }
   };
 
   if (loading) return <div className="flex justify-center p-20"><Loader2 className="animate-spin" /></div>;
@@ -133,11 +148,11 @@ export function AlbumDetail() {
            </div>
         </div>
 
-        <div className="grid grid-cols-[16px_1fr_40px] md:grid-cols-[16px_1fr_120px_40px] items-center gap-3 sm:gap-4 px-2 sm:px-4 py-2 sm:py-3 border-b border-white/5 text-zinc-400 text-xs font-black uppercase tracking-[0.2em] mb-2 sm:mb-4">
+        <div className="grid grid-cols-[16px_1fr_auto] md:grid-cols-[16px_1fr_120px_auto] items-center gap-3 sm:gap-4 px-2 sm:px-4 py-2 sm:py-3 border-b border-white/5 text-zinc-400 text-xs font-black uppercase tracking-[0.2em] mb-2 sm:mb-4">
           <span className="text-center">#</span>
           <span>Title</span>
           <span className="hidden md:block">Plays</span>
-          <span className="flex justify-end"><Clock size={16} /></span>
+          <span className="flex justify-end pr-1 min-w-[68px]"><Clock size={16} /></span>
         </div>
 
         <div className="flex flex-col gap-1">
@@ -148,7 +163,7 @@ export function AlbumDetail() {
                 key={song.id}
                 whileHover={!isSongUnavailable ? { backgroundColor: 'rgba(255,255,255,0.08)' } : {}}
                 onClick={() => handleSongClick(song)}
-                className={`grid grid-cols-[16px_1fr_40px] md:grid-cols-[16px_1fr_120px_40px] items-center gap-3 sm:gap-4 px-2 sm:px-4 py-2 sm:py-2.5 rounded-lg group transition-colors ${isSongUnavailable ? 'opacity-30 cursor-default' : 'cursor-pointer active:bg-white/10'}`}
+                className={`grid grid-cols-[16px_1fr_auto] md:grid-cols-[16px_1fr_120px_auto] items-center gap-3 sm:gap-4 px-2 sm:px-4 py-2 sm:py-2.5 rounded-lg group transition-colors ${isSongUnavailable ? 'opacity-30 cursor-default' : 'cursor-pointer active:bg-white/10'}`}
               >
                 <span className="text-zinc-400 text-xs sm:text-sm font-medium w-4 text-center group-hover:text-white transition-colors">{i + 1}</span>
                 <div className="flex flex-col min-w-0 pr-1">
@@ -160,7 +175,24 @@ export function AlbumDetail() {
                   </div>
                 </div>
                 <span className="hidden md:block text-sm font-mono text-zinc-400">{song.streamCount || '142,501'}</span>
-                <span className="text-xs sm:text-sm font-mono text-zinc-400 text-right">{song.duration || '3:30'}</span>
+                <div className="flex items-center justify-end gap-2 sm:gap-3 min-w-[68px]">
+                  {!isSongUnavailable && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleCopySongLink(e, song.id)}
+                      title={copiedSongId === song.id ? 'Link copied!' : 'Copy link to song'}
+                      aria-label={`Copy link to ${song.title}`}
+                      className={`p-1.5 rounded-full transition-all cursor-pointer ${
+                        copiedSongId === song.id
+                          ? 'text-spotify-green bg-spotify-green/10 opacity-100'
+                          : 'text-zinc-400 hover:text-white hover:bg-white/10 opacity-70 sm:opacity-0 sm:group-hover:opacity-100'
+                      }`}
+                    >
+                      {copiedSongId === song.id ? <Check size={14} /> : <Link2 size={14} />}
+                    </button>
+                  )}
+                  <span className="text-xs sm:text-sm font-mono text-zinc-400 text-right min-w-[36px]">{song.duration || '3:30'}</span>
+                </div>
               </motion.div>
             );
           })}

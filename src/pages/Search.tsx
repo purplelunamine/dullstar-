@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { Search as SearchIcon, Loader2, Play } from 'lucide-react';
+import { Search as SearchIcon, Loader2, Play, Link2, Check } from 'lucide-react';
 import { getAlbums, getSongs } from '../services/db';
-import { useLyrics } from '../contexts/LyricsContext';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '../lib/utils';
+import { copyTextToClipboard, getSongShareUrl } from '../utils/share';
 
 export function Search() {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [albums, setAlbums] = useState<any[]>([]);
   const [songs, setSongs] = useState<any[]>([]);
-  const { setCurrentSong, setIsOpen } = useLyrics();
+  const [copiedSongId, setCopiedSongId] = useState<string | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -41,20 +41,35 @@ export function Search() {
   );
 
   const handleSongClick = (song: any) => {
-    if (song.unavailable) return;
     const album = albums.find(a => a.id === song.albumId);
-    setCurrentSong({
-      id: song.id,
-      title: song.title,
-      artist: album?.title || 'Album',
-      album: album?.title || 'Unknown',
-      lyrics: song.lyrics,
-      cover: album?.coverImageUrl || '',
-      albumId: song.albumId || album?.id,
-      description: song.description,
-      annotations: song.annotations || []
+    if (song.unavailable || album?.unavailable) return;
+    navigate(`/song/${song.id}`, {
+      state: {
+        fromApp: true,
+        preloadedSong: {
+          id: song.id,
+          title: song.title,
+          artist: album?.title || 'Album',
+          album: album?.title || 'Unknown',
+          lyrics: song.lyrics,
+          cover: album?.coverImageUrl || '',
+          albumId: song.albumId || album?.id,
+          description: song.description,
+          annotations: song.annotations || []
+        }
+      }
     });
-    setIsOpen(true);
+  };
+
+  const handleCopySongLink = async (e: React.MouseEvent, songId: string) => {
+    e.stopPropagation();
+    const copied = await copyTextToClipboard(getSongShareUrl(songId));
+    if (copied) {
+      setCopiedSongId(songId);
+      window.setTimeout(() => {
+        setCopiedSongId(prev => (prev === songId ? null : prev));
+      }, 2000);
+    }
   };
 
   if (loading) return <div className="flex justify-center p-20"><Loader2 className="animate-spin" /></div>;
@@ -171,28 +186,46 @@ export function Search() {
                         >
                           {topSong.title}
                         </h3>
-                        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-wrap">
-                          <span className="text-zinc-400 font-bold text-xs sm:text-sm flex-shrink-0">Song</span>
-                          {songAlbum && (
-                            <>
-                              <span className="text-zinc-600 flex-shrink-0">•</span>
-                              <span 
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (!songAlbum.unavailable) {
-                                    navigate(`/album/${songAlbum.id}`);
-                                  }
-                                }}
-                                title={songAlbum.title}
-                                className={`text-xs sm:text-sm font-bold truncate max-w-[240px] sm:max-w-[360px] inline-block ${
-                                  songAlbum.unavailable 
-                                    ? 'text-zinc-500 cursor-default' 
-                                    : 'text-zinc-300 hover:text-white hover:underline cursor-pointer'
-                                }`}
-                              >
-                                {songAlbum.title}
-                              </span>
-                            </>
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-wrap">
+                            <span className="text-zinc-400 font-bold text-xs sm:text-sm flex-shrink-0">Song</span>
+                            {songAlbum && (
+                              <>
+                                <span className="text-zinc-600 flex-shrink-0">•</span>
+                                <span 
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (!songAlbum.unavailable) {
+                                      navigate(`/album/${songAlbum.id}`);
+                                    }
+                                  }}
+                                  title={songAlbum.title}
+                                  className={`text-xs sm:text-sm font-bold truncate max-w-[240px] sm:max-w-[360px] inline-block ${
+                                    songAlbum.unavailable 
+                                      ? 'text-zinc-500 cursor-default' 
+                                      : 'text-zinc-300 hover:text-white hover:underline cursor-pointer'
+                                  }`}
+                                >
+                                  {songAlbum.title}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          {!isSongUnavailable && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleCopySongLink(e, topSong.id)}
+                              title={copiedSongId === topSong.id ? 'Link copied!' : 'Copy link to song'}
+                              aria-label={`Copy link to ${topSong.title}`}
+                              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer border flex-shrink-0 ${
+                                copiedSongId === topSong.id
+                                  ? 'text-spotify-green bg-spotify-green/15 border-spotify-green/40'
+                                  : 'text-zinc-300 hover:text-white bg-black/40 border-white/10 hover:bg-black/60'
+                              }`}
+                            >
+                              {copiedSongId === topSong.id ? <Check size={13} /> : <Link2 size={13} />}
+                              <span className="hidden sm:inline">{copiedSongId === topSong.id ? 'Copied' : 'Copy Link'}</span>
+                            </button>
                           )}
                         </div>
                       </div>
@@ -262,7 +295,24 @@ export function Search() {
                             )}
                           </div>
                         </div>
-                        <span className="text-xs sm:text-sm font-mono text-zinc-400 group-hover:text-white transition-colors flex-shrink-0">{song.duration || '3:30'}</span>
+                        <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                          {!isSongUnavailable && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleCopySongLink(e, song.id)}
+                              title={copiedSongId === song.id ? 'Link copied!' : 'Copy link to song'}
+                              aria-label={`Copy link to ${song.title}`}
+                              className={`p-1.5 rounded-full transition-all cursor-pointer ${
+                                copiedSongId === song.id
+                                  ? 'text-spotify-green bg-spotify-green/10 opacity-100'
+                                  : 'text-zinc-400 hover:text-white hover:bg-white/10 opacity-70 sm:opacity-0 sm:group-hover:opacity-100'
+                              }`}
+                            >
+                              {copiedSongId === song.id ? <Check size={14} /> : <Link2 size={14} />}
+                            </button>
+                          )}
+                          <span className="text-xs sm:text-sm font-mono text-zinc-400 group-hover:text-white transition-colors min-w-[36px] text-right">{song.duration || '3:30'}</span>
+                        </div>
                       </div>
                     );
                   })}

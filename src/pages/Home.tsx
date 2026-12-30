@@ -1,19 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Heart, MoreHorizontal, Loader2, Edit2 } from 'lucide-react';
+import { Play, Heart, MoreHorizontal, Loader2, Edit2, Link2, Check } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useLyrics } from '../contexts/LyricsContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { getAlbums, getSongs, getArtist } from '../services/db';
+import { copyTextToClipboard, getSongShareUrl } from '../utils/share';
 
 export function Home() {
-  const { setCurrentSong, setIsOpen } = useLyrics();
   const { user } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [artist, setArtist] = useState<any>(null);
   const [popularSongs, setPopularSongs] = useState<any[]>([]);
   const [albums, setAlbums] = useState<any[]>([]);
+  const [copiedSongId, setCopiedSongId] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = "dullStar Collection - Home";
@@ -49,21 +49,35 @@ export function Home() {
   }, []);
 
   const handleSongClick = (song: any) => {
-    if (song.unavailable) return;
-    // Find the album cover for this song
     const album = albums.find(a => a.id === song.albumId);
-    setCurrentSong({
-      id: song.id,
-      title: song.title,
-      artist: album?.title || artist?.name || 'Album',
-      album: album?.title || 'Unknown Album',
-      lyrics: song.lyrics,
-      cover: album?.coverImageUrl || 'https://iili.io/oILTJVe.md.png',
-      albumId: song.albumId || album?.id,
-      description: song.description,
-      annotations: song.annotations || []
+    if (song.unavailable || album?.unavailable) return;
+    navigate(`/song/${song.id}`, {
+      state: {
+        fromApp: true,
+        preloadedSong: {
+          id: song.id,
+          title: song.title,
+          artist: album?.title || artist?.name || 'Album',
+          album: album?.title || 'Unknown Album',
+          lyrics: song.lyrics,
+          cover: album?.coverImageUrl || 'https://iili.io/oILTJVe.md.png',
+          albumId: song.albumId || album?.id,
+          description: song.description,
+          annotations: song.annotations || []
+        }
+      }
     });
-    setIsOpen(true);
+  };
+
+  const handleCopySongLink = async (e: React.MouseEvent, songId: string) => {
+    e.stopPropagation();
+    const copied = await copyTextToClipboard(getSongShareUrl(songId));
+    if (copied) {
+      setCopiedSongId(songId);
+      window.setTimeout(() => {
+        setCopiedSongId(prev => (prev === songId ? null : prev));
+      }, 2000);
+    }
   };
 
   if (loading) return <div className="flex justify-center p-20"><Loader2 className="animate-spin" /></div>;
@@ -124,7 +138,7 @@ export function Home() {
                       key={song.id}
                       whileHover={!isSongUnavailable ? { backgroundColor: 'rgba(255,255,255,0.08)' } : {}}
                       onClick={() => !isSongUnavailable && handleSongClick(song)}
-                      className={`grid grid-cols-[16px_36px_1fr_auto] sm:grid-cols-[20px_40px_1fr_100px] items-center gap-2.5 sm:gap-4 px-2.5 sm:px-4 py-2 rounded-lg group transition-colors ${isSongUnavailable ? 'opacity-30 cursor-default' : 'cursor-pointer active:bg-white/10'}`}
+                      className={`grid grid-cols-[16px_36px_1fr_auto] sm:grid-cols-[20px_40px_1fr_auto] items-center gap-2.5 sm:gap-4 px-2.5 sm:px-4 py-2 rounded-lg group transition-colors ${isSongUnavailable ? 'opacity-30 cursor-default' : 'cursor-pointer active:bg-white/10'}`}
                     >
                       <span className="text-zinc-400 text-xs sm:text-sm font-medium w-4 text-center">{i + 1}</span>
                       <img src={album?.coverImageUrl || 'https://picsum.photos/seed/song/100'} className={`w-9 h-9 sm:w-10 sm:h-10 rounded-sm shadow-md object-cover flex-shrink-0 ${isSongUnavailable ? 'grayscale' : ''}`} referrerPolicy="no-referrer" />
@@ -136,7 +150,24 @@ export function Home() {
                           <span className="font-mono flex-shrink-0">{song.streamCount || '142,501,003'}</span>
                         </div>
                       </div>
-                      <span className="text-zinc-400 text-xs sm:text-sm text-right font-mono flex-shrink-0">{song.duration || '3:30'}</span>
+                      <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+                        {!isSongUnavailable && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleCopySongLink(e, song.id)}
+                            title={copiedSongId === song.id ? 'Link copied!' : 'Copy link to song'}
+                            aria-label={`Copy link to ${song.title}`}
+                            className={`p-1.5 rounded-full transition-all cursor-pointer ${
+                              copiedSongId === song.id
+                                ? 'text-spotify-green bg-spotify-green/10 opacity-100'
+                                : 'text-zinc-400 hover:text-white hover:bg-white/10 opacity-70 sm:opacity-0 sm:group-hover:opacity-100'
+                            }`}
+                          >
+                            {copiedSongId === song.id ? <Check size={14} /> : <Link2 size={14} />}
+                          </button>
+                        )}
+                        <span className="text-zinc-400 text-xs sm:text-sm text-right font-mono min-w-[36px]">{song.duration || '3:30'}</span>
+                      </div>
                     </motion.div>
                   );
                 })}

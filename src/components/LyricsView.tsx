@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useLyrics, SongAnnotation } from '../contexts/LyricsContext';
 import { useAuth } from '../contexts/AuthContext';
+import { copyTextToClipboard, getSongShareUrl } from '../utils/share';
 import { 
   X, 
   BookOpen, 
@@ -13,7 +15,8 @@ import {
   Check, 
   Info,
   Layers,
-  ArrowRight
+  ArrowRight,
+  Link2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -22,10 +25,13 @@ type DrawerMode = 'annotation' | 'song_bio' | 'add_annotation' | 'edit_annotatio
 export function LyricsView() {
   const { currentSong, isOpen, setIsOpen, updateSongDescription, saveSongAnnotation, deleteSongAnnotation } = useLyrics();
   const { isAdmin } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerMode, setDrawerMode] = useState<DrawerMode>('song_bio');
   const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   // Form states
   const [formStartLine, setFormStartLine] = useState(1);
@@ -59,6 +65,14 @@ export function LyricsView() {
       setFormDescription('');
     }
   }, [currentSong?.id, currentSong?.description]);
+
+  // Reset drawer & copy state when switching to a different song
+  useEffect(() => {
+    setDrawerOpen(false);
+    setActiveAnnotationId(null);
+    setConfirmDeleteId(null);
+    setCopiedLink(false);
+  }, [currentSong?.id]);
 
   // Parse lines - skipping empty/whitespace lines in the numbered count
   const { parsedLines, numberedLines, totalNumberedLines } = useMemo(() => {
@@ -126,6 +140,33 @@ export function LyricsView() {
   const showToast = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(null), 3000);
+  };
+
+  const handleCopyLink = async () => {
+    const shareUrl = getSongShareUrl(currentSong.id);
+    const copied = await copyTextToClipboard(shareUrl);
+    if (copied) {
+      setCopiedLink(true);
+      showToast('Link copied to clipboard');
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } else {
+      showToast('Could not copy link');
+    }
+  };
+
+  const handleClose = () => {
+    setDrawerOpen(false);
+    setIsOpen(false);
+    if (location.pathname.startsWith('/song/')) {
+      const fromApp = Boolean((location.state as { fromApp?: boolean } | null)?.fromApp);
+      if (fromApp) {
+        navigate(-1);
+      } else if (currentSong.albumId) {
+        navigate(`/album/${currentSong.albumId}`, { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
+    }
   };
 
   const getLinesSnippet = (start: number, end: number) => {
@@ -354,9 +395,25 @@ export function LyricsView() {
                 </button>
               )}
 
+              {/* Copy Share Link button */}
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer border ${
+                  copiedLink
+                    ? 'bg-spotify-green/20 border-spotify-green/50 text-spotify-green'
+                    : 'bg-zinc-900/90 border-white/10 text-zinc-300 hover:text-white hover:bg-zinc-800'
+                }`}
+                title="Copy shareable link to this song"
+                aria-label="Copy link to song"
+              >
+                {copiedLink ? <Check size={14} /> : <Link2 size={14} />}
+                <span className="hidden sm:inline">{copiedLink ? 'Copied!' : 'Copy Link'}</span>
+              </button>
+
               {/* Close Lyrics View button */}
               <button 
-                onClick={() => setIsOpen(false)}
+                onClick={handleClose}
                 aria-label="Close lyrics"
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all hover:scale-110 active:scale-95 flex-shrink-0 cursor-pointer ml-1"
               >

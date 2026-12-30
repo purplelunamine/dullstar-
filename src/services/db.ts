@@ -79,6 +79,16 @@ export async function getAlbums() {
   }
 }
 
+export async function getAlbumById(albumId: string) {
+  try {
+    const docRef = doc(db, 'albums', albumId);
+    const docSnap = await getDoc(docRef);
+    return docSnap.exists() ? ({ id: docSnap.id, ...docSnap.data() } as any) : null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `albums/${albumId}`);
+  }
+}
+
 export async function addAlbum(album: any) {
   try {
     return await addDoc(collection(db, 'albums'), album);
@@ -122,6 +132,16 @@ export async function getSongs(albumId?: string) {
     return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'songs');
+  }
+}
+
+export async function getSongById(songId: string) {
+  try {
+    const docRef = doc(db, 'songs', songId);
+    const docSnap = await getDoc(docRef);
+    return docSnap.exists() ? ({ id: docSnap.id, ...docSnap.data() } as any) : null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `songs/${songId}`);
   }
 }
 
